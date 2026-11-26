@@ -54,4 +54,23 @@ jobs:
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      # flowiq first: flowiq-mcp depends on it, and on the very first release only flowiq can
+      # have a (pending) trusted publisher -- PyPI refuses a second pending publisher with this
+      # same repository, workflow and environment until the first project exists. Each upload
+      # skips files PyPI already holds, so re-running this job after adding flowiq-mcp's
+      # publisher uploads only what is missing.
+      - name: split the two packages
+        run: |
+          mkdir dist-mcp
+          mv dist/flowiq_mcp-* dist-mcp/
+          ls dist dist-mcp
+      - name: upload flowiq
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
+      - name: upload flowiq-mcp
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist-mcp/
+          skip-existing: true
