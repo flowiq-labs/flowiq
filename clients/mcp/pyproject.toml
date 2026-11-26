@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flowiq-mcp"
+description = "A read-only MCP server for FlowIQ"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["flowiq>=0.1.0"]
+dynamic = ["version"]
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["internet measurement", "attack surface", "exposure", "threat intelligence", "osint", "security", "search", "mcp", "model context protocol"]
+classifiers = ["Development Status :: 4 - Beta", "Environment :: Console", "Intended Audience :: Information Technology", "Intended Audience :: System Administrators", "Operating System :: OS Independent", "Programming Language :: Python :: 3", "Topic :: Internet", "Topic :: Security"]
+
+[project.urls]
+Homepage = "https://flowiq-labs.com"
+Documentation = "https://flowiq-labs.com/api-docs"
+Source = "https://github.com/flowiq-labs/flowiq"
+Issues = "https://github.com/flowiq-labs/flowiq/issues"
+
+[project.scripts]
+flowiq-mcp = "flowiq_mcp.server:main"
+
+[tool.setuptools]
+packages = ["flowiq_mcp"]
+
+[tool.setuptools.package-data]
+flowiq_mcp = ["query_help.json"]
+
+[tool.setuptools.dynamic]
+version = { attr = "flowiq_mcp.__version__" }

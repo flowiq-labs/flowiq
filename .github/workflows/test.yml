@@ -1,0 +1,31 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    env:
+      FLOWIQ_OPENAPI: ${{ github.workspace }}/openapi.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: client
+        working-directory: clients/python
+        run: python -m unittest
+      - name: mcp server
+        working-directory: clients/mcp
+        run: python -m unittest
+      - name: examples
+        run: python -m unittest discover -s examples

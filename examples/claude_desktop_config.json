@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "flowiq": {
+      "command": "flowiq-mcp",
+      "env": {
+        "FLOWIQ_API_KEY": "paste your key from https://flowiq-labs.com/account"
+      }
+    }
+  }
+}

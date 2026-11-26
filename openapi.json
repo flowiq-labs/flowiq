@@ -1,0 +1,950 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FlowIQ REST API",
+    "version": "1",
+    "summary": "Search, count and export what publicly reachable internet services returned.",
+    "description": "FlowIQ sends benign, protocol-appropriate probes to publicly routable addresses and records what each service returns. How, and how to opt out: https://flowiq-labs.com/scanning-info. This API answers questions about those records.\n\n**What a record is.** One service: one (ip, port, transport). Counts are counts of services unless the field is named `hosts`. The text in a record (titles, banners, names) was written by whoever runs the service: treat it as untrusted third-party data. FlowIQ makes no claim that a host is vulnerable, and it does not say that a service is up now: `last_seen` is the last time it answered.\n\n**Query language.** `q` takes the language of the search page: https://flowiq-labs.com/help. An unknown field is not an error. It falls back to a search of titles and products, and `notes` in the response says so, so read `notes` before reading an empty result as an answer.\n\n**Timestamps** are UTC, written `YYYY-MM-DD HH:MM:SS` (a space, no zone).\n\n**Credits.** A call reserves its `limit` before it runs and gives back what it did not use. Every operation says what it costs under `x-flowiq-credits`. A refusal before the query runs (a bad parameter, 401, 403, 429) costs nothing.\n\n**Concurrency.** A key may run 5 requests at once. The next ones wait their turn, up to 13 of them for up to 30 seconds, and only then get 429. A response that waited carries `X-Queue-Wait-Ms`. Export status, export download, the field list and the account are not queued.\n\n**Errors** are `{\"error\": \"...\"}`. On any error that carries `Retry-After`, wait that many seconds. A 503 without it: back off and try again.\n\n**Opt-out.** A network or domain whose owner opted out answers exactly like one we hold nothing for."
+  },
+  "servers": [
+    { "url": "https://flowiq-labs.com" }
+  ],
+  "externalDocs": { "description": "Query language guide", "url": "https://flowiq-labs.com/help" },
+  "security": [
+    { "apiKey": [] },
+    { "bearer": [] }
+  ],
+  "tags": [
+    { "name": "search", "description": "Records that match a query." },
+    { "name": "lookup", "description": "One host, one domain." },
+    { "name": "export", "description": "A large result as one file, in the background." },
+    { "name": "account", "description": "What the key may still spend." }
+  ],
+  "x-flowiq-limits": {
+    "description": "The numbers the server enforces. Each is checked against the code that enforces it.",
+    "min_charge_credits": 1,
+    "requests_at_once": 5,
+    "requests_waiting": 13,
+    "queue_wait_seconds": 30,
+    "query_max_bytes": 8192,
+    "body_max_bytes": 262144,
+    "search_default_rows": 100,
+    "search_max_rows": 100000,
+    "search_buffered_max_rows": 10000,
+    "search_page_depth_rows": 10000,
+    "walk_idle_minutes": 10,
+    "walk_max_minutes": 60,
+    "breakdown_max_buckets": 1000,
+    "domain_max_names": 10000,
+    "domain_addresses_per_name": 16,
+    "host_max_names": 200,
+    "host_max_observation_rows": 2000,
+    "export_max_rows": 1000000,
+    "exports_at_once": 2,
+    "export_exclude_max_bytes": 2000
+  },
+  "paths": {
+    "/api/v1/search": {
+      "get": {
+        "operationId": "searchGet",
+        "tags": ["search"],
+        "summary": "Search, with the parameters in the URL",
+        "description": "The same as POST, for a short query. `fields` is read from a JSON body only, so a GET always returns every field. Costs one credit a record returned, at least 1; `limit` credits are reserved until it answers.",
+        "x-flowiq-credits": "1 per record returned, at least 1; `limit` reserved",
+        "parameters": [
+          { "$ref": "#/components/parameters/q" },
+          { "$ref": "#/components/parameters/exclude" },
+          { "$ref": "#/components/parameters/searchLimit" },
+          { "$ref": "#/components/parameters/page" },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "`next_after` of the previous response, as JSON text (for example `[500]`). Opaque: pass back what you were given.",
+            "schema": { "type": "string" },
+            "example": "[500]"
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Search" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/Busy" }
+        }
+      },
+      "post": {
+        "operationId": "search",
+        "tags": ["search"],
+        "summary": "Search",
+        "description": "Records that match `q`, newest `last_seen` first. Costs one credit a record returned, at least 1; `limit` credits are reserved until it answers, and a call that fails keeps 1.\n\n**Paging.** Pass `next_after` back as `after` until `has_more` is false. The first page resolves the matching set and the following pages walk that same list, so they neither repeat nor skip a service. The list is forgotten after 10 minutes without a call and kept 60 at most; after that the next call resolves the set again at that position. `page` works for the first 10,000 records only: from page 2 on, `page` times `limit` must not exceed 10000.\n\n**Large pages.** A call for more than 10,000 records is streamed: `results` comes first and the rest of the object last. If it fails part-way the connection is cut, so the body does not parse. It is never a short page that looks complete, but the records already sent are charged.\n\nFor more than a few pages, POST /api/v1/export reads the set once and is cheaper for both sides.\n\nA body that is not valid JSON is refused with 400 and costs nothing.",
+        "x-flowiq-credits": "1 per record returned, at least 1; `limit` reserved",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SearchRequest" },
+              "example": { "q": "protocol:mongodb country:BR -tags:honeypot", "limit": 500, "fields": ["ip", "port", "org", "last_seen"] }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Search" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/Busy" }
+        }
+      }
+    },
+    "/api/v1/count": {
+      "get": {
+        "operationId": "count",
+        "tags": ["search"],
+        "summary": "How many services and hosts match",
+        "description": "The size of a result without its records. Costs 1 credit, kept if the count fails. The totals are estimates above a few thousand.",
+        "x-flowiq-credits": "1",
+        "parameters": [
+          { "$ref": "#/components/parameters/q" },
+          { "$ref": "#/components/parameters/exclude" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The counts.",
+            "headers": { "X-Queue-Wait-Ms": { "$ref": "#/components/headers/QueueWait" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CountResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/Busy" }
+        }
+      }
+    },
+    "/api/v1/breakdown": {
+      "get": {
+        "operationId": "breakdownGet",
+        "tags": ["search"],
+        "summary": "Breakdown, with the parameters in the URL",
+        "description": "The same as POST. Costs one credit a bucket returned, at least 1; `limit` credits are reserved until it answers.",
+        "x-flowiq-credits": "1 per bucket returned, at least 1; `limit` reserved",
+        "parameters": [
+          { "$ref": "#/components/parameters/q" },
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "description": "One of the names GET /api/v1/breakdown/fields lists.",
+            "schema": { "type": "string" },
+            "example": "country"
+          },
+          { "$ref": "#/components/parameters/breakdownLimit" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Breakdown" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "503": { "$ref": "#/components/responses/Busy" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "post": {
+        "operationId": "breakdown",
+        "tags": ["search"],
+        "summary": "The most common values of one field",
+        "description": "The top `limit` values of `field` over everything `q` matches, with the number of services for each. Costs one credit a bucket returned, at least 1; `limit` credits are reserved until it answers, and a breakdown that fails or is refused as too broad keeps 1. A field we hold no data for is refused and costs nothing.\n\nThere is no `exclude` here: write the exclusion in `q` with a minus sign.",
+        "x-flowiq-credits": "1 per bucket returned, at least 1; `limit` reserved",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/BreakdownRequest" },
+              "example": { "q": "protocol:mongodb country:BR", "field": "asn", "limit": 20 }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Breakdown" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "503": { "$ref": "#/components/responses/Busy" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/breakdown/fields": {
+      "get": {
+        "operationId": "breakdownFields",
+        "tags": ["search"],
+        "summary": "The fields a breakdown accepts",
+        "description": "Costs no credits.",
+        "x-flowiq-credits": "0",
+        "responses": {
+          "200": {
+            "description": "The fields, with their names for people.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BreakdownFieldsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/host/{ip}": {
+      "get": {
+        "operationId": "host",
+        "tags": ["lookup"],
+        "summary": "Everything held about one address",
+        "description": "Its services, the names that point at it, its device tags, and what changed since we began keeping states (2026-11-25). Costs one credit a service, at least 1, and nothing if the lookup fails. The cost is not chosen by you: an address that answers on two thousand ports costs two thousand credits. GET /api/v1/count with `q` set to the address says how many, for 1 credit.\n\nAn address we hold nothing for, and one whose owner opted out, both answer `found: false`.",
+        "x-flowiq-credits": "1 per service on the host, at least 1",
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "path",
+            "required": true,
+            "description": "An IPv4 or IPv6 address.",
+            "schema": { "type": "string" },
+            "example": "203.0.113.5"
+          },
+          {
+            "name": "content",
+            "in": "query",
+            "required": false,
+            "description": "`0` or `false` leaves out `banner` and `decoded`. The price is the same.",
+            "schema": { "type": "string", "enum": ["0", "1", "true", "false"], "default": "1" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The host.",
+            "headers": { "X-Queue-Wait-Ms": { "$ref": "#/components/headers/QueueWait" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HostResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/Busy" }
+        }
+      }
+    },
+    "/api/v1/domain/{name}": {
+      "get": {
+        "operationId": "domain",
+        "tags": ["lookup"],
+        "summary": "Every name held under a domain",
+        "description": "One page of names in name order, at any depth and under any suffix, with the addresses each last resolved to. A name here was on a public list or a certificate, or resolved for us; it is not a claim that it resolves now. Costs one credit a name returned, at least 1; `limit` credits are reserved until it answers, and a call that fails keeps 1.",
+        "x-flowiq-credits": "1 per name returned, at least 1; `limit` reserved",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "A domain. A pasted URL, a capital letter or a trailing dot is cleaned first.",
+            "schema": { "type": "string" },
+            "example": "example.com"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Names on this page.",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 100 }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "`next_after` of the previous page.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "contains",
+            "in": "query",
+            "required": false,
+            "description": "Only names whose part above the domain contains this.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "resolved",
+            "in": "query",
+            "required": false,
+            "description": "`1` or `true`: only names that resolved to an address when we looked.",
+            "schema": { "type": "string", "enum": ["1", "true"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of names.",
+            "headers": { "X-Queue-Wait-Ms": { "$ref": "#/components/headers/QueueWait" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/Busy" }
+        }
+      }
+    },
+    "/api/v1/account": {
+      "get": {
+        "operationId": "account",
+        "tags": ["account"],
+        "summary": "What the key may still spend",
+        "description": "Costs no credits.",
+        "x-flowiq-credits": "0",
+        "responses": {
+          "200": {
+            "description": "The balance.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccountResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/v1/export": {
+      "post": {
+        "operationId": "exportStart",
+        "tags": ["export"],
+        "summary": "Start an export",
+        "description": "Writes up to `limit` records to one file in the background. Poll GET /api/v1/export/{id} until `status` is `completed`, then download. Reserves `limit` credits now; what the file does not hold is given back when it finishes, and all of it if it fails. An account may have 2 exports queued or running through the API; a third gets 429.\n\nAn `exclude` longer than 2,000 bytes is refused with 400, as is a body that is not valid JSON; neither costs anything.",
+        "x-flowiq-credits": "1 per record in the file; `limit` reserved",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExportRequest" },
+              "example": { "q": "protocol:mongodb country:BR", "limit": 50000, "format": "ndjson", "fields": ["ip", "port", "org"] }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. It is being written.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExportStarted" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "500": { "$ref": "#/components/responses/ServerError" },
+          "503": { "$ref": "#/components/responses/BusyRetryAfter" }
+        }
+      }
+    },
+    "/api/v1/export/{id}": {
+      "get": {
+        "operationId": "exportStatus",
+        "tags": ["export"],
+        "summary": "Status and progress of an export",
+        "description": "Costs no credits.",
+        "x-flowiq-credits": "0",
+        "parameters": [ { "$ref": "#/components/parameters/exportId" } ],
+        "responses": {
+          "200": {
+            "description": "The export.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExportStatus" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/export/{id}/download": {
+      "get": {
+        "operationId": "exportDownload",
+        "tags": ["export"],
+        "summary": "Download a finished export",
+        "description": "The file. `Range` and `If-Range` are honoured, so an interrupted download can continue. Costs no credits: they were spent when the export was made.",
+        "x-flowiq-credits": "0",
+        "parameters": [
+          { "$ref": "#/components/parameters/exportId" },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "description": "For example `bytes=1048576-`.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file. JSON is one array; NDJSON is one object a line; CSV has a header line, and a text cell that a spreadsheet would run as a formula is written with a leading apostrophe.",
+            "headers": {
+              "Content-Disposition": { "description": "The file name.", "schema": { "type": "string" } },
+              "Last-Modified": { "description": "Send it back as `If-Range` when you resume.", "schema": { "type": "string" } }
+            },
+            "content": {
+              "application/json": {},
+              "application/x-ndjson": {},
+              "text/csv": {}
+            }
+          },
+          "206": { "description": "The part of the file that `Range` asked for." },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": {
+            "description": "Still being written. Poll the status.",
+            "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExportError" } } }
+          },
+          "410": {
+            "description": "Failed, expired, or removed because a network in it opted out since. Start a new one.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExportError" } } }
+          },
+          "416": { "description": "`Range` starts past the end of the file." },
+          "503": {
+            "description": "The file cannot be served right now.",
+            "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExportError" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Generate a key on https://flowiq-labs.com/account. It is read from a header only; a key in the URL is ignored."
+      },
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The same key as `Authorization: Bearer <key>`. If both headers are sent, `X-API-Key` is used."
+      }
+    },
+    "headers": {
+      "RetryAfter": {
+        "description": "Seconds to wait before trying again.",
+        "schema": { "type": "integer" }
+      },
+      "QueueWait": {
+        "description": "Milliseconds this request waited for a slot. Absent when it did not wait.",
+        "schema": { "type": "integer" }
+      }
+    },
+    "parameters": {
+      "q": {
+        "name": "q",
+        "in": "query",
+        "required": false,
+        "description": "The query. Default `*`, which is everything. At most 8,192 bytes.",
+        "schema": { "type": "string", "default": "*", "maxLength": 8192 },
+        "example": "protocol:ssh country:BR"
+      },
+      "exclude": {
+        "name": "exclude",
+        "in": "query",
+        "required": false,
+        "description": "A query in the same language whose matches are removed.",
+        "schema": { "type": "string", "maxLength": 8192 },
+        "example": "asn:13335 OR ip:203.0.113.0/24"
+      },
+      "searchLimit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Records in this call. Also the credits reserved until it answers.",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 100 }
+      },
+      "page": {
+        "name": "page",
+        "in": "query",
+        "required": false,
+        "description": "Page number. Ignored when `after` is sent. From page 2 on, `page` times `limit` must not exceed 10000.",
+        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "breakdownLimit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Values to return. Also the credits reserved until it answers.",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+      },
+      "exportId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "The id POST /api/v1/export returned.",
+        "schema": { "type": "integer" }
+      }
+    },
+    "responses": {
+      "Search": {
+        "description": "One page of records.",
+        "headers": { "X-Queue-Wait-Ms": { "$ref": "#/components/headers/QueueWait" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SearchResponse" } } }
+      },
+      "Breakdown": {
+        "description": "The values, most common first.",
+        "headers": { "X-Queue-Wait-Ms": { "$ref": "#/components/headers/QueueWait" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BreakdownResponse" } } }
+      },
+      "BadRequest": {
+        "description": "A parameter out of range, a query that does not parse, or a query refused. `refused` says which kind when it is not the query's fault. The message is written to be shown to a person.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "No API key, or a key we do not know. Costs nothing.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Missing API Key." } } }
+      },
+      "Forbidden": {
+        "description": "The plan has no API access, access has expired, the plan does not include what the query uses, or there are not enough credits for the call's `limit`. Only the message tells them apart. Costs nothing. Ask for fewer rows, or upgrade; trying again does not help.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotFound": {
+        "description": "No such export on this account.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "error": "Export not found." } } }
+      },
+      "TooManyRequests": {
+        "description": "The request waited its turn and none came, or too many are already waiting, or too many exports are running. Wait `Retry-After` seconds and try again. Costs nothing.",
+        "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "ServerError": {
+        "description": "Our fault. Safe to try again with a delay.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Busy": {
+        "description": "The index was too busy to finish in time, which is about us and not about the query. Back off and try again; a narrower query helps. Wait `Retry-After` seconds. Each try may cost 1 credit (see the operation).",
+        "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "BusyRetryAfter": {
+        "description": "The export queue is full. Wait `Retry-After` seconds and try again. Costs nothing.",
+        "headers": { "Retry-After": { "$ref": "#/components/headers/RetryAfter" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string", "description": "Why, in a sentence." },
+          "refused": {
+            "type": "string",
+            "enum": ["unavailable", "too_broad", "out_of_time"],
+            "description": "`unavailable`: we do not collect what was asked. `too_broad`: the query is fine, its scope did not finish; narrow it. `out_of_time`: our own preparation used the time; run it again."
+          }
+        }
+      },
+      "ExportError": {
+        "type": "object",
+        "required": ["error", "status"],
+        "properties": {
+          "error": { "type": "string" },
+          "status": { "$ref": "#/components/schemas/ExportState" }
+        }
+      },
+      "Timestamp": {
+        "type": "string",
+        "description": "UTC, `YYYY-MM-DD HH:MM:SS`. Empty when unknown.",
+        "examples": ["2026-11-20 06:52:19"]
+      },
+      "Note": {
+        "type": "object",
+        "description": "A term of the query that was read differently from how it looks, or that cannot match.",
+        "required": ["term", "message"],
+        "properties": {
+          "term": { "type": "string", "description": "The term as typed." },
+          "message": { "type": "string", "description": "What it was read as." },
+          "try": { "type": "string", "description": "A whole corrected query, when there is one." }
+        }
+      },
+      "SearchRequest": {
+        "type": "object",
+        "properties": {
+          "q": { "type": "string", "default": "*", "maxLength": 8192, "description": "The query." },
+          "exclude": { "type": "string", "maxLength": 8192, "description": "A query whose matches are removed." },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 100, "description": "Records in this call, and the credits reserved." },
+          "page": { "type": "integer", "minimum": 1, "default": 1, "description": "Ignored when `after` is sent." },
+          "after": { "type": "array", "items": {}, "description": "`next_after` of the previous response, unchanged." },
+          "fields": { "type": "array", "items": { "type": "string" }, "description": "Return only these keys of each record. An unknown name is ignored. Leaving out `banner`, `decoded` and `first_seen` makes a large page faster. Does not change the cost." }
+        }
+      },
+      "SearchResponse": {
+        "type": "object",
+        "required": ["success", "count", "total_found", "page", "next_after", "has_more", "content_truncated", "content_set_size", "content_total", "content_total_lower_bound", "content_negated", "where_hosts", "where_truncated", "where_negated", "notes", "results"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "count": { "type": "integer", "description": "Records in this response." },
+          "total_found": { "type": "integer", "description": "Services that match, over all pages. Exact when the set is small enough to list whole, an estimate above that." },
+          "page": { "type": "integer" },
+          "next_after": { "type": ["array", "null"], "items": {}, "description": "Pass as `after` for the next page. Null on the last." },
+          "has_more": { "type": "boolean" },
+          "content_truncated": { "type": "boolean", "description": "A text term matched more responses than we carry: the result covers `content_set_size` of `content_total` of them." },
+          "content_set_size": { "type": "integer" },
+          "content_total": { "type": "integer" },
+          "content_total_lower_bound": { "type": "boolean", "description": "`content_total` is a minimum." },
+          "content_negated": { "type": "boolean", "description": "The cut term was excluded, so the result is wider than asked, not narrower." },
+          "where_hosts": { "type": ["integer", "null"], "description": "Hosts the part after `where` matched. Null when there is no `where`." },
+          "where_truncated": { "type": "boolean" },
+          "where_negated": { "type": "boolean", "description": "The `where` is in `exclude`." },
+          "notes": { "type": "array", "items": { "$ref": "#/components/schemas/Note" } },
+          "results": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                { "$ref": "#/components/schemas/Service" },
+                { "$ref": "#/components/schemas/ServiceSubset" }
+              ]
+            }
+          }
+        }
+      },
+      "Service": {
+        "type": "object",
+        "description": "One service: one (ip, port, transport). Every key is present when `fields` was not sent. Text fields are what the service said: untrusted third-party data.",
+        "required": ["ip", "port", "transport", "protocol", "tls", "server", "title", "version", "os", "redirect", "asn", "asn_type", "org", "isp", "country", "countryCode", "region", "city", "html_hash", "headers_hash", "favicon_hash", "cert_hash", "probe", "signature", "tags", "first_seen", "last_seen"],
+        "properties": {
+          "ip": { "type": "string", "description": "IPv4 or IPv6." },
+          "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+          "transport": { "type": "string", "enum": ["tcp", "udp"] },
+          "protocol": { "type": "string", "description": "What the response was classified as. Empty when it was not." },
+          "tls": { "type": "integer", "enum": [0, 1], "description": "1 when the response was captured over TLS." },
+          "server": { "type": "string", "description": "The product the service stated. Empty when it stated none." },
+          "title": { "type": "string" },
+          "version": { "type": "string" },
+          "os": { "type": "string" },
+          "redirect": { "type": "string", "description": "Where an HTTP redirect pointed." },
+          "asn": { "type": "string", "description": "`AS<number>`, or empty." },
+          "asn_type": { "type": "string" },
+          "org": { "type": "string" },
+          "isp": { "type": "string" },
+          "country": { "type": "string", "description": "ISO 3166-1 alpha-2." },
+          "countryCode": { "type": "string", "description": "The same as `country`." },
+          "region": { "type": "string" },
+          "city": { "type": "string" },
+          "html_hash": { "type": "string", "description": "Decimal 64-bit number as text. `0` for none." },
+          "headers_hash": { "type": "string", "description": "Decimal 64-bit number as text. `0` for none." },
+          "favicon_hash": { "type": "string", "description": "Signed decimal as text. `0` for none." },
+          "cert_hash": { "type": "string", "description": "Decimal id of the certificate, as text. `0` for none." },
+          "probe": { "type": "string" },
+          "signature": { "type": "string" },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "first_seen": { "$ref": "#/components/schemas/Timestamp" },
+          "last_seen": { "$ref": "#/components/schemas/Timestamp" },
+          "banner": { "type": "string", "description": "The start of what it sent, at most 200 characters." },
+          "decoded": { "type": "string", "description": "The same, decoded, at most 2,000 characters." }
+        }
+      },
+      "ServiceSubset": {
+        "type": "object",
+        "description": "A Service narrowed to the keys in `fields`. The keys that were not asked for are absent, not empty."
+      },
+      "CountResponse": {
+        "type": "object",
+        "required": ["success", "query", "total_found", "hosts", "honeypots", "content_truncated", "content_total_lower_bound", "where_hosts", "where_truncated", "notes"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "query": { "type": "string" },
+          "total_found": { "type": "integer", "description": "Services." },
+          "hosts": { "type": "integer", "description": "Distinct addresses." },
+          "honeypots": { "type": "integer", "description": "How many of the services carry the honeypot tag." },
+          "content_truncated": { "type": "boolean" },
+          "content_total_lower_bound": { "type": "boolean" },
+          "where_hosts": { "type": ["integer", "null"] },
+          "where_truncated": { "type": "boolean" },
+          "notes": { "type": "array", "items": { "$ref": "#/components/schemas/Note" } }
+        }
+      },
+      "BreakdownRequest": {
+        "type": "object",
+        "required": ["field"],
+        "properties": {
+          "q": { "type": "string", "default": "*", "maxLength": 8192 },
+          "field": { "type": "string", "description": "One of the names GET /api/v1/breakdown/fields lists." },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+        }
+      },
+      "BreakdownResponse": {
+        "type": "object",
+        "required": ["success", "query", "field", "label", "total", "count", "buckets", "content_truncated", "content_set_size", "content_total", "content_total_lower_bound", "content_negated"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "query": { "type": "string" },
+          "field": { "type": "string" },
+          "label": { "type": "string", "description": "The field's name for people." },
+          "total": { "type": "integer", "description": "Services that have a value for the field, not the size of the result. The buckets need not add up to it." },
+          "count": { "type": "integer", "description": "Buckets returned." },
+          "buckets": { "type": ["array", "null"], "items": { "$ref": "#/components/schemas/Bucket" }, "description": "Most common first." },
+          "content_truncated": { "type": "boolean" },
+          "content_set_size": { "type": "integer" },
+          "content_total": { "type": "integer" },
+          "content_total_lower_bound": { "type": "boolean" },
+          "content_negated": { "type": "boolean" }
+        }
+      },
+      "Bucket": {
+        "type": "object",
+        "required": ["key", "count"],
+        "properties": {
+          "key": { "type": "string" },
+          "count": { "type": "integer", "description": "Distinct services, approximate above a few million." },
+          "name": { "type": "string", "description": "The organisation, on ASN buckets." }
+        }
+      },
+      "BreakdownFieldsResponse": {
+        "type": "object",
+        "required": ["success", "fields"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "fields": { "type": "array", "items": { "$ref": "#/components/schemas/BreakdownField" } }
+        }
+      },
+      "BreakdownField": {
+        "type": "object",
+        "required": ["field", "label"],
+        "properties": {
+          "field": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      },
+      "HostResponse": {
+        "type": "object",
+        "description": "When `found` is false only `success`, `ip` and `found` are present.",
+        "required": ["success", "ip", "found"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "ip": { "type": "string" },
+          "found": { "type": "boolean", "description": "False when we hold nothing for it, or its owner opted out." },
+          "asn": { "type": "string", "description": "`AS<number>`, or empty." },
+          "asn_type": { "type": "string" },
+          "org": { "type": "string" },
+          "isp": { "type": "string" },
+          "country": { "type": "string" },
+          "region": { "type": "string" },
+          "city": { "type": "string" },
+          "first_seen": { "$ref": "#/components/schemas/Timestamp" },
+          "last_seen": { "$ref": "#/components/schemas/Timestamp" },
+          "tags": { "type": ["array", "null"], "items": { "type": "string" }, "description": "The tags of one of its services. Null when there are none." },
+          "services": { "type": "array", "items": { "$ref": "#/components/schemas/HostService" } },
+          "service_count": { "type": "integer", "description": "The length of `services`, and the price of the call." },
+          "truncated": { "type": "boolean", "description": "The host has more than one read returns." },
+          "names": { "type": "array", "maxItems": 200, "items": { "$ref": "#/components/schemas/HostName" } },
+          "device_tags": { "type": "array", "items": { "$ref": "#/components/schemas/DeviceTag" } },
+          "changes": { "type": "array", "items": { "$ref": "#/components/schemas/HostChange" }, "description": "Newest first." }
+        }
+      },
+      "HostService": {
+        "type": "object",
+        "description": "One service on the host. The same names as a search result where the fact is the same.",
+        "required": ["port", "transport", "protocol", "tls", "server", "version", "os", "title", "redirect", "html_hash", "headers_hash", "favicon_hash", "tags", "first_seen", "last_seen"],
+        "properties": {
+          "port": { "type": "integer" },
+          "transport": { "type": "string", "enum": ["tcp", "udp"] },
+          "protocol": { "type": "string" },
+          "tls": { "type": "integer", "enum": [0, 1], "description": "1 when the response was captured over TLS." },
+          "server": { "type": "string" },
+          "version": { "type": "string" },
+          "os": { "type": "string" },
+          "title": { "type": "string" },
+          "redirect": { "type": "string" },
+          "html_hash": { "type": "string" },
+          "headers_hash": { "type": "string" },
+          "favicon_hash": { "type": "string" },
+          "tags": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Null when there are none." },
+          "first_seen": { "$ref": "#/components/schemas/Timestamp" },
+          "last_seen": { "$ref": "#/components/schemas/Timestamp" },
+          "banner": { "type": "string", "description": "The printable response, longer than the excerpt in a search result. Absent with `content=0`." },
+          "decoded": { "type": "string", "description": "The decoded response. Absent with `content=0`." },
+          "certificate": { "$ref": "#/components/schemas/Certificate" },
+          "ssh": { "$ref": "#/components/schemas/SSH" },
+          "liveness": { "$ref": "#/components/schemas/Liveness" }
+        }
+      },
+      "Certificate": {
+        "type": "object",
+        "description": "The certificate the service presented. Absent when it presented none.",
+        "required": ["cert_hash", "sha256", "subject_cn", "issuer_cn", "san", "not_before", "not_after", "sig_alg"],
+        "properties": {
+          "cert_hash": { "type": "string" },
+          "sha256": { "type": "string" },
+          "subject_cn": { "type": "string" },
+          "issuer_cn": { "type": "string" },
+          "san": { "type": ["array", "null"], "items": { "type": "string" } },
+          "not_before": { "$ref": "#/components/schemas/Timestamp" },
+          "not_after": { "$ref": "#/components/schemas/Timestamp" },
+          "sig_alg": { "type": "string", "description": "The algorithm's OID." }
+        }
+      },
+      "SSH": {
+        "type": "object",
+        "description": "What an SSH service said about itself. Absent when its reply holds neither.",
+        "required": ["hassh", "host_key_type", "host_key_sha256"],
+        "properties": {
+          "hassh": { "type": "string", "description": "HASSH-server fingerprint. Empty when there is none." },
+          "host_key_type": { "type": "string" },
+          "host_key_sha256": { "type": "string", "description": "The public host key's fingerprint as ssh-keygen prints it, without `SHA256:`. Empty when there is none." }
+        }
+      },
+      "Liveness": {
+        "type": "object",
+        "description": "What re-checking the service found. Absent when nobody has re-checked it, which is not the same as live.",
+        "required": ["state", "last_check", "last_answered"],
+        "properties": {
+          "state": { "type": "string", "enum": ["live", "suspect", "down", "retired"] },
+          "last_check": { "$ref": "#/components/schemas/Timestamp" },
+          "last_answered": { "$ref": "#/components/schemas/Timestamp" }
+        }
+      },
+      "HostName": {
+        "type": "object",
+        "required": ["name", "source", "last_seen"],
+        "properties": {
+          "name": { "type": "string" },
+          "source": { "type": "string", "description": "`forward`: DNS points the name here. `cert`: a certificate served here names it." },
+          "last_seen": { "$ref": "#/components/schemas/Timestamp" }
+        }
+      },
+      "DeviceTag": {
+        "type": "object",
+        "required": ["port", "transport", "tag"],
+        "properties": {
+          "port": { "type": "integer" },
+          "transport": { "type": "string" },
+          "tag": { "type": "string" }
+        }
+      },
+      "HostChange": {
+        "type": "object",
+        "required": ["port", "transport", "before", "at", "alternating", "fields"],
+        "properties": {
+          "port": { "type": "integer" },
+          "transport": { "type": "string" },
+          "before": { "$ref": "#/components/schemas/Timestamp" },
+          "at": { "$ref": "#/components/schemas/Timestamp" },
+          "alternating": { "type": "boolean", "description": "The old state was seen again afterwards, so this is not a change: two states answer by turns." },
+          "fields": {
+            "type": "object",
+            "description": "By field name.",
+            "additionalProperties": { "$ref": "#/components/schemas/FieldChange" }
+          }
+        }
+      },
+      "FieldChange": {
+        "type": "object",
+        "required": ["from", "to"],
+        "properties": {
+          "from": { "type": "string" },
+          "to": { "type": "string" }
+        }
+      },
+      "DomainResponse": {
+        "type": "object",
+        "required": ["success", "domain", "count", "names", "next_after", "has_more"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "domain": { "type": "string", "description": "The domain as it was read." },
+          "count": { "type": "integer" },
+          "names": { "type": "array", "items": { "$ref": "#/components/schemas/DomainName" } },
+          "next_after": { "type": ["string", "null"], "description": "Pass as `after` for the next page. Null on the last." },
+          "has_more": { "type": "boolean" },
+          "total": { "$ref": "#/components/schemas/DomainTotal" }
+        }
+      },
+      "DomainTotal": {
+        "type": "object",
+        "description": "Counts for the whole list with the same filters. First page only.",
+        "required": ["names", "resolved", "on_certificates", "lower_bound"],
+        "properties": {
+          "names": { "type": "integer" },
+          "resolved": { "type": "integer" },
+          "on_certificates": { "type": "integer" },
+          "lower_bound": { "type": "boolean", "description": "The domain holds more names than we count; the three are minimums." }
+        }
+      },
+      "DomainName": {
+        "type": "object",
+        "required": ["name", "first_seen", "sources", "addresses"],
+        "properties": {
+          "name": { "type": "string" },
+          "first_seen": { "$ref": "#/components/schemas/Timestamp" },
+          "last_resolved": { "$ref": "#/components/schemas/Timestamp" },
+          "last_checked": { "$ref": "#/components/schemas/Timestamp" },
+          "sources": { "type": "array", "items": { "type": "string", "enum": ["list", "dns", "certificate"] } },
+          "addresses": { "type": "array", "maxItems": 16, "items": { "type": "string" }, "description": "What it last resolved to." },
+          "more_addresses": { "type": "boolean", "description": "Present and true when `addresses` was cut." }
+        }
+      },
+      "AccountResponse": {
+        "type": "object",
+        "required": ["success", "plan", "credits_used", "credits_total", "credits_remaining", "searches_used", "searches_total", "searches_remaining", "resets_at", "access_expires"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "plan": { "type": "string" },
+          "credits_used": { "type": "integer" },
+          "credits_total": { "type": "integer" },
+          "credits_remaining": { "type": "integer" },
+          "searches_used": { "type": "integer", "description": "Searches on the website. The API spends credits, not searches." },
+          "searches_total": { "type": "integer" },
+          "searches_remaining": { "type": "integer" },
+          "resets_at": { "$ref": "#/components/schemas/Timestamp" },
+          "access_expires": { "type": "string", "description": "When access ends, or empty when it does not." },
+          "unlimited": { "type": "boolean", "description": "Present and true on a staff key, which is never charged." }
+        }
+      },
+      "ExportRequest": {
+        "type": "object",
+        "properties": {
+          "q": { "type": "string", "default": "*", "maxLength": 8192 },
+          "exclude": { "type": "string", "maxLength": 2000 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 1000000, "default": 100, "description": "Records in the file, and the credits reserved." },
+          "format": { "type": "string", "enum": ["json", "ndjson", "jsonl", "csv"], "default": "json", "description": "`jsonl` is `ndjson`. Anything else becomes `json`." },
+          "fields": { "type": "array", "items": { "type": "string" }, "description": "Keys of each record, in this order. `body` adds the decoded response body and makes the file much larger." }
+        }
+      },
+      "ExportState": {
+        "type": "string",
+        "enum": ["processing", "completed", "failed", "expired"]
+      },
+      "ExportStarted": {
+        "type": "object",
+        "required": ["success", "id", "status", "requested_rows", "format", "status_url", "download_url"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "id": { "type": "integer" },
+          "status": { "$ref": "#/components/schemas/ExportState" },
+          "requested_rows": { "type": "integer" },
+          "format": { "type": "string" },
+          "status_url": { "type": "string", "description": "A path on this server." },
+          "download_url": { "type": "string", "description": "A path on this server." }
+        }
+      },
+      "ExportStatus": {
+        "type": "object",
+        "required": ["success", "id", "status", "records_count", "requested_rows", "format"],
+        "properties": {
+          "success": { "type": "boolean" },
+          "id": { "type": "integer" },
+          "status": { "$ref": "#/components/schemas/ExportState" },
+          "records_count": { "type": "integer", "description": "Records written so far." },
+          "requested_rows": { "type": "integer" },
+          "format": { "type": "string" },
+          "download_url": { "type": "string", "description": "Present once there is something to download." },
+          "note": { "type": "string", "description": "Why a finished file is gone, when an opt-out removed it." }
+        }
+      }
+    }
+  }
+}

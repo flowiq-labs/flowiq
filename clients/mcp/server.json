@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.flowiq-labs/flowiq-mcp",
+  "title": "FlowIQ",
+  "description": "Search FlowIQ's internet measurement data: services, hosts and names. Read-only.",
+  "version": "0.1.0",
+  "websiteUrl": "https://flowiq-labs.com",
+  "repository": {
+    "url": "https://github.com/flowiq-labs/flowiq",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "flowiq-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "FLOWIQ_API_KEY",
+          "description": "Your FlowIQ API key, from https://flowiq-labs.com/account",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

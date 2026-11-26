@@ -1,0 +1,1206 @@
+{
+ "about": "GENERATED from internal/search/ch/dsldoc.go by TestQueryHelpFile. Do not edit.",
+ "groups": [
+  {
+   "name": "identity",
+   "intro": "What a record is: the address, the port, the transport and the protocol the scanner classified."
+  },
+  {
+   "name": "geo & network",
+   "intro": "Properties of the address, identical across every service on that IP: geolocation and the network that announces it."
+  },
+  {
+   "name": "service & banner",
+   "intro": "What the service said: the product string, its version, and the raw bytes of the response."
+  },
+  {
+   "name": "TLS & certificates",
+   "intro": "The TLS handshake and the leaf certificate it presented. Certificate fields read the certificate store and filter services by the certificate they serve. Every ssl.<name> field is also accepted spelled cert.<name> (cert.issuer is ssl.issuer), identically."
+  },
+  {
+   "name": "DNS & web",
+   "intro": "Names and web-specific content: reverse DNS, the page title, redirects, and full-text over the captured response."
+  },
+  {
+   "name": "hashes & time",
+   "intro": "Fingerprints for finding the same page or header set across the internet, and the two observation timestamps."
+  },
+  {
+   "name": "tags",
+   "intro": "Classification tags written at ingest time, and the device tags produced by approved identification rules."
+  }
+ ],
+ "fields": [
+  {
+   "names": [
+    "ip",
+    "cidr",
+    "net"
+   ],
+   "value": "an IPv4 or IPv6 address, a CIDR block, a range, or a comma list of them",
+   "match": "exact address, or every address inside the block or range",
+   "scope": "per IP",
+   "example": "ip:203.0.113.0/24",
+   "notes": "Also accepted: ip:198.51.100.*, ip:198.51.100.1-198.51.100.9, ip:203.0.113.4,203.0.113.9, a pasted URL, and ip:203.0.113.5:8080 (that address on that port). A bare, unquoted address does the same without the prefix.",
+   "group": "identity",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "port"
+   ],
+   "value": "a port, a range, or a comma list",
+   "match": "exact, or inside the range",
+   "scope": "per service",
+   "example": "port:443",
+   "notes": "port:80,443  ·  port:8000-9000  ·  port:[8000 TO 9000]  ·  port:>1024  ·  port:(80 OR 443). A name such as port:http matches nothing; use protocol: for that.",
+   "group": "identity",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "transport"
+   ],
+   "value": "tcp or udp",
+   "match": "exact, case-insensitive",
+   "scope": "per service",
+   "example": "transport:udp",
+   "notes": "Any other value matches nothing (it is an answer, not an error).",
+   "group": "identity",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "protocol",
+    "proto",
+    "service"
+   ],
+   "value": "a protocol name as shown on results, or a comma list of them",
+   "match": "exact, case-insensitive",
+   "scope": "per service",
+   "example": "protocol:ssh",
+   "notes": "The names are listed under Values you can use. Common names from other tools are understood (postgresql is postgres, mongo is mongodb, isakmp is ike). ⚠ Three families have more than one name: RDP is rdp and mostly rdp-ntlm; the web is http, https and http2; a TLS service whose content was not identified is tls. A query with exactly one protocol: term and no OR, NOT or parentheses also narrows every text term in it to that protocol’s responses, which is considerably faster.",
+   "group": "identity",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "probe"
+   ],
+   "value": "the scanner probe that produced the record (http, tls, https, ssh, socks5, rtsp, smb, …)",
+   "match": "exact, case-insensitive",
+   "scope": "per service",
+   "example": "probe:tls",
+   "notes": "The probe is what was SENT; protocol: is what the response was classified as. probe:tls protocol:http finds HTTP served over TLS by a non-HTTPS probe path.",
+   "group": "identity",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "signature",
+    "sig"
+   ],
+   "value": "the classifier signature that matched (http-status, tls-handshake, ssh-banner, honeypot-kjnk, …)",
+   "match": "exact, case-sensitive",
+   "scope": "per service",
+   "example": "signature:ssh-banner",
+   "notes": "Signatures are lowercase slugs; the value is compared as typed.",
+   "group": "identity",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "country",
+    "countrycode",
+    "geo",
+    "cc"
+   ],
+   "value": "an ISO 3166-1 alpha-2 code (BR, DE, US), or a comma list of them",
+   "match": "exact, case-insensitive",
+   "scope": "per IP",
+   "example": "country:BR",
+   "notes": "Common English names and three-letter codes are understood too: country:brazil, country:BRA and country:UK work. The spellings country=BR and countryCode:BR are rewritten to country:BR.",
+   "group": "geo & network",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "city"
+   ],
+   "value": "part of a city name",
+   "match": "contains, case-insensitive; * at either end anchors it",
+   "scope": "per IP",
+   "example": "city:lisbon",
+   "group": "geo & network",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "region",
+    "state"
+   ],
+   "value": "part of a region or state name",
+   "match": "contains, case-insensitive; * at either end anchors it",
+   "scope": "per IP",
+   "example": "region:california",
+   "group": "geo & network",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "asn",
+    "as"
+   ],
+   "value": "an AS number (13335 or AS13335), a comma list of numbers, or part of an operator name",
+   "match": "exact number; otherwise contains on the organisation or ISP name",
+   "scope": "per IP",
+   "example": "asn:cloudflare",
+   "notes": "asn:AS13335 and asn:13335 are the same exact lookup, and a bare AS13335 is too. Any non-numeric value is a name match on org and isp together.",
+   "group": "geo & network",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "org",
+    "organization"
+   ],
+   "value": "part of the organisation name registered for the address block",
+   "match": "contains, case-insensitive; * at either end anchors it",
+   "scope": "per IP",
+   "example": "org:\"Deutsche Telekom\"",
+   "notes": "Quotes only group the spaces; the match is still a substring. org:Deutsche* begins with, org:*AG ends with.",
+   "group": "geo & network",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "isp"
+   ],
+   "value": "part of the ISP name",
+   "match": "contains, case-insensitive; * at either end anchors it",
+   "scope": "per IP",
+   "example": "isp:vodafone",
+   "group": "geo & network",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "asn_type",
+    "network_type"
+   ],
+   "value": "cloud, hosting, cdn, isp, mobile, education, government, enterprise, other, unknown — or the two unions residential (isp + mobile) and datacenter (hosting + cloud + cdn)",
+   "match": "exact, case-insensitive",
+   "scope": "per IP",
+   "example": "asn_type:residential",
+   "notes": "The operator type of the announcing AS, from our classification of every ASN (verified against ipinfo for every AS with 50+ hosts). unknown means the AS has not been classified (or is 0). residential is the access networks real people sit behind; datacenter is the operator side.",
+   "group": "geo & network",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "product",
+    "server",
+    "banner",
+    "app",
+    "http.server"
+   ],
+   "value": "part of the product string (nginx, OpenSSH, MikroTik RouterOS, …)",
+   "match": "contains, case-insensitive; * at either end anchors it, and product:* means it has one",
+   "scope": "per service",
+   "example": "product:nginx",
+   "notes": "The product the service stated, not the probe name. Filled for SMTP (95 % of services), SSH (88 %), IMAP and POP3 (72 %), HTTPS (60 %) and FTP (57 %); one plain-HTTP service in four states one (measured 2026-11-25 over one eighth of the address space). Databases, VPNs, DNS and most cameras state none: find those with protocol:, for example protocol:mongodb. The version is its own field, so write product:OpenSSH version:8, not product:\"OpenSSH 8\".",
+   "group": "service & banner",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "version",
+    "ver"
+   ],
+   "value": "part of the version string",
+   "match": "contains, case-insensitive; version:8* begins with 8",
+   "scope": "per service",
+   "example": "product:nginx version:1.24",
+   "notes": "The SOFTWARE version, extracted from what the service returned: Server: nginx/1.24.0 gives 1.24.0, and SSH-2.0-OpenSSH_9.6p1 gives 9.6p1. ⚠ It abstains rather than guess, so an empty version means the service did not state one — 34,763,582 responses say a bare Server: nginx with no version. Pair it with product:, because a version alone is ambiguous across vendors. Until 2026-09-30 this column also carried the HTTP PROTOCOL version on 724 million rows; those values are being removed, so a bare 1.0, 1.1 or 2.0 may still match rows not yet repaired.",
+   "group": "service & banner",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "hex"
+   ],
+   "value": "the raw response bytes as lowercase hex, with optional * at either end",
+   "match": "no *: the WHOLE response is exactly these bytes; ff* begins with; *ff ends with; *ff* contains",
+   "scope": "per service",
+   "example": "hex:*0d0a0d0a*",
+   "notes": "Runs against the stored byte stream, not the text index, so a broad needle is slow. The no-wildcard form is whole-stream equality, which is rarely what you mean — use *…* to search inside the response.",
+   "group": "service & banner",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "tls",
+    "ssl",
+    "has_ssl"
+   ],
+   "value": "true or false, or text to find in the certificate",
+   "match": "boolean; text matches the subject, the issuer or any alternative name",
+   "scope": "per service",
+   "example": "tls:true",
+   "notes": "ssl:bayer.de finds certificates that mention bayer.de anywhere. 0, false, no and off mean false.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "cert_hash"
+   ],
+   "value": "the certificate id shown on a host page (decimal, or hex written 0x…)",
+   "match": "exact",
+   "scope": "per service",
+   "example": "cert_hash:1234567890123456789",
+   "notes": "Every service presenting that exact certificate.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.expired"
+   ],
+   "value": "true or false",
+   "match": "exact",
+   "scope": "per service",
+   "example": "ssl.expired:true",
+   "notes": "Services whose certificate has passed its notAfter date. Measured 2026-10-01: 6,010,000 of 68,020,000 certificates are expired and 5,420,000 more expire within thirty days. ⚠ 94,470 certificates have no parsed expiry date, and they match NEITHER true nor false — calling them expired would be a claim about someone's certificate that nothing supports, and calling them valid would be worse.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.not_after",
+    "ssl.expires",
+    "ssl.expiry"
+   ],
+   "value": "7d, [now TO 2026-12-01], <2026-12-01, >2027-01-01, or a single lower bound",
+   "match": "on or after the bound; before it; inside the range",
+   "scope": "per service",
+   "example": "ssl.expires:[now TO 2026-12-01]",
+   "notes": "The certificate’s notAfter, in the same forms as last_seen. [now TO 2026-12-01] is what is still valid today and expires before that date; <2026-12-01 also includes what has already expired. ⚠ Certificates with no parsed expiry (94,470 of them) are excluded from every comparison rather than treated as expiring in 1970.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.not_before",
+    "ssl.issued"
+   ],
+   "value": "7d, [2026-01-01 TO 2026-02-01], or a single lower bound",
+   "match": "on or after the bound; inside the range",
+   "scope": "per service",
+   "example": "ssl.issued:2026-09-01",
+   "notes": "The certificate's notBefore — when it became valid. Same three shapes as last_seen; a bare value is a lower bound. Certificates with no parsed date are excluded, as for ssl.expires.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.jarm"
+   ],
+   "value": "a JARM fingerprint (62 hex characters)",
+   "match": "exact",
+   "scope": "per service",
+   "example": "ssl.jarm:29d29d00029d29d00042d42d0000009ec686233a4398bea334ba5e62e34a01",
+   "notes": "Not populated by the current ingester (measured 2026-09-30: empty on all 139,988,857 stored certificates), so this matches nothing until it is. It stays in the DSL rather than being removed because an unknown field is NOT an error here — it falls back to a contains match on the title, which would be worse than matching nothing.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.ja3s"
+   ],
+   "value": "a JA3S hash",
+   "match": "exact",
+   "scope": "per service",
+   "example": "ssl.ja3s:eb1d94daa7e0344597e756a1fb6e7054",
+   "notes": "Not populated by the current ingester (measured 2026-09-30: empty on all 139,988,857 stored certificates), so this matches nothing until it is. It stays in the DSL rather than being removed because an unknown field is NOT an error here — it falls back to a contains match on the title, which would be worse than matching nothing.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.cn",
+    "ssl.subject",
+    "ssl.subject.cn",
+    "ssl.subject_cn"
+   ],
+   "value": "part of the certificate's subject common name",
+   "match": "contains, case-insensitive",
+   "scope": "per service",
+   "example": "ssl.cn:example.com",
+   "notes": "A * in the value is literal, so ssl.cn:\"*.example.com\" finds wildcard certificates.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.issuer",
+    "ssl.issuer.cn",
+    "ssl.issuer_cn"
+   ],
+   "value": "part of the issuer common name",
+   "match": "contains, case-insensitive",
+   "scope": "per service",
+   "example": "ssl.issuer:\"Let's Encrypt\"",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.san",
+    "ssl.dns",
+    "ssl.altname",
+    "ssl.subject.alt_name"
+   ],
+   "value": "part of any subject alternative name",
+   "match": "contains, case-insensitive, on each SAN entry",
+   "scope": "per service",
+   "example": "ssl.san:mail.example.com",
+   "notes": "The way to find subdomains at any depth and under any suffix: ssl.san:.example.com.br matches certificates naming anything below example.com.br. A * is literal here, so ssl.san:\"*.example.com\" finds wildcard certificates.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.sha256",
+    "ssl.fingerprint",
+    "ssl.hash"
+   ],
+   "value": "the certificate's SHA-256 fingerprint (hex, any case)",
+   "match": "exact",
+   "scope": "per service",
+   "example": "ssl.sha256:9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.self_signed",
+    "ssl.selfsigned"
+   ],
+   "value": "true or false",
+   "match": "boolean",
+   "scope": "per service",
+   "example": "ssl.self_signed:true port:8443",
+   "notes": "The same services carry the self-signed tag: tags:self-signed is the cheaper way to ask.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.key_type",
+    "ssl.keytype",
+    "ssl.key.type"
+   ],
+   "value": "the public key type, as stored",
+   "match": "exact, case-sensitive",
+   "scope": "per service",
+   "example": "ssl.key_type:RSA",
+   "notes": "Not populated by the current ingester (measured 2026-09-30: empty on all 139,988,857 stored certificates), so this matches nothing until it is. It stays in the DSL rather than being removed because an unknown field is NOT an error here — it falls back to a contains match on the title, which would be worse than matching nothing.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssl.sig_alg",
+    "ssl.sigalg",
+    "ssl.signature"
+   ],
+   "value": "the signature algorithm OID (1.2.840.113549.1.1.11 is sha256WithRSA, 1.2.840.10045.4.3.3 is ecdsa-with-SHA384)",
+   "match": "exact",
+   "scope": "per service",
+   "example": "ssl.sig_alg:1.2.840.10045.4.3.3",
+   "notes": "Stored as the dotted OID, not the name.",
+   "group": "TLS & certificates",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "domain",
+    "dns",
+    "rdns",
+    "hostname",
+    "reverse",
+    "host",
+    "site",
+    "subdomain"
+   ],
+   "value": "a domain name, with or without *. in front",
+   "match": "services on the addresses that name, and every name under it, resolve to",
+   "scope": "per IP",
+   "example": "domain:bayer.de",
+   "notes": "domain:bayer.de also finds produktinformation.bayer.de, and domain:www.bayer.de finds what is under www. It works at any depth and under any suffix (domain:uol.com.br). Capped at the 5,000 most recently seen addresses, so a very large provider is truncated. To list the names themselves, open the domain page: /domain/bayer.de. A value that is not a whole domain name matches nothing.",
+   "group": "DNS & web",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "os",
+    "operatingsystem",
+    "operating_system"
+   ],
+   "value": "an operating system name (Ubuntu, Debian, CentOS, Red Hat, Windows, FreeBSD)",
+   "match": "contains, case-insensitive; * at either end anchors it",
+   "scope": "per service",
+   "example": "os:ubuntu protocol:ssh",
+   "notes": "Recovered from what the service reported — an SSH banner's Ubuntu-3ubuntu13.19 or an HTTP Server header's nginx/1.24.0 (Ubuntu) — and canonicalised, so Win32 and Win64 are both Windows and centos is CentOS. Most services report nothing, so absence means we were not told, never that the host does not run one. An unrecognised name is kept as the service gave it.",
+   "group": "service & banner",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "title",
+    "http.title",
+    "intitle"
+   ],
+   "value": "part of the HTML title",
+   "match": "contains, case-insensitive; * at either end anchors it, and title:* means it has one",
+   "scope": "per service",
+   "example": "title:\"index of /\"",
+   "group": "DNS & web",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "redirect"
+   ],
+   "value": "part of the redirect target URL",
+   "match": "contains, case-insensitive; * at either end anchors it",
+   "scope": "per service",
+   "example": "redirect:/login",
+   "notes": "Empty on every response that was not an HTTP redirect, which is about 98 % of services. To search the page itself use html:.",
+   "group": "DNS & web",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "html",
+    "deep_html",
+    "body",
+    "content",
+    "http.html",
+    "intext",
+    "inbody"
+   ],
+   "value": "text, with the same * rules as a bare term",
+   "match": "full-text over the captured response",
+   "scope": "per service",
+   "example": "html:\"unauthorized access\" port:22",
+   "notes": "Identical to writing the term QUOTED with no field (an unquoted bare address, CIDR or domain name is not a text search); these names exist so a query reads clearly. Every alias is the same search.",
+   "group": "DNS & web",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "http_headers",
+    "http.headers",
+    "headers",
+    "header"
+   ],
+   "value": "text, with the same * rules as a bare term",
+   "match": "full-text over the captured response",
+   "scope": "per service",
+   "example": "http_headers:\"Server: nginx\"",
+   "notes": "Headers are part of the captured response, so this is the same full-text search: a match is a response containing the text, which in practice is its headers. Escape an inner quote as \\\": http_headers:\"realm=\\\"DVR\\\"\".",
+   "group": "DNS & web",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "body_hash",
+    "html_hash"
+   ],
+   "value": "the body fingerprint shown on results (decimal, or hex written 0x…)",
+   "match": "exact",
+   "scope": "per service",
+   "example": "body_hash:1234567890123456789",
+   "notes": "Every service serving the same page, for finding all instances of a template, panel or campaign page. Click the hash on a result to build the query.",
+   "group": "hashes & time",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "headers_hash"
+   ],
+   "value": "the fingerprint of the full header set (decimal, or hex written 0x…)",
+   "match": "exact",
+   "scope": "per service",
+   "example": "headers_hash:1234567890123456789",
+   "notes": "Click the hash on a result to build the query.",
+   "group": "hashes & time",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "favicon_hash",
+    "favicon",
+    "http.favicon.hash"
+   ],
+   "value": "the favicon fingerprint, a signed decimal number",
+   "match": "exact",
+   "scope": "per service",
+   "example": "favicon_hash:-1234567890",
+   "notes": "The same number Shodan calls http.favicon.hash. favicon_hash:* means a favicon was retrieved. Decimal only, and it may be negative.",
+   "group": "hashes & time",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssh.key",
+    "ssh.fingerprint",
+    "ssh.host_key",
+    "hostkey"
+   ],
+   "value": "an SSH host key's SHA256 fingerprint, with or without SHA256: in front",
+   "match": "exact",
+   "scope": "per service",
+   "example": "ssh.key:xUTavtza7rzUUfWcrMg2/1zhGfZ0I7uFW9Fd0OTuyyM",
+   "notes": "Every server that presented this public host key: cloned machines, appliances shipped with one key, or one machine that moved. The fingerprint is the one ssh-keygen -l prints. ssh.key:* is every service whose key we hold. MD5 fingerprints are not stored.",
+   "group": "hashes & time",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "ssh.hassh",
+    "hassh"
+   ],
+   "value": "a HASSH-server fingerprint, 32 hexadecimal characters",
+   "match": "exact",
+   "scope": "per service",
+   "example": "ssh.hassh:d84b3ff313589002f6059f1c0cfbde67",
+   "notes": "Servers that offer exactly the same algorithms in the same order: the same software, build and configuration. The defaults of the most common servers are refused, because millions of replies have them; search product:OpenSSH version:9* for those.",
+   "group": "hashes & time",
+   "plans": "every plan"
+  },
+  {
+   "names": [
+    "last_seen"
+   ],
+   "value": "7d, >2026-11-01, <2026-11-01, [2026-01-01 TO 2026-02-01], [* TO 2026-01-01], today, or a single lower bound",
+   "match": "on or after the bound; before it; inside the range",
+   "scope": "per service",
+   "example": "protocol:rdp last_seen:7d",
+   "notes": "Units: s m h d w M y (M is a calendar month). Bounds accept now, now-7d, 7d, today, yesterday, or a timestamp. Older than a week is last_seen:<now-7d. Every clause applies, so two last_seen: terms are ANDed.",
+   "group": "hashes & time",
+   "plans": "Basic and above"
+  },
+  {
+   "names": [
+    "first_seen"
+   ],
+   "value": "the same shapes as last_seen",
+   "match": "on or after the bound; inside the range — the TRUE first observation of this ip:port, not the latest re-scan",
+   "scope": "per service",
+   "example": "protocol:winbox country:BR first_seen:30d",
+   "notes": "Answers from a separate first-observation table, which is expensive: tens of seconds under load. Always pair it with a protocol:, port: or country: filter.",
+   "group": "hashes & time",
+   "plans": "Basic and above"
+  },
+  {
+   "names": [
+    "tags",
+    "tag"
+   ],
+   "value": "a tag: honeypot, self-signed, dvr, exposed-db, ics — or a device tag such as vendor:avm",
+   "match": "exact, case-insensitive",
+   "scope": "per service",
+   "example": "protocol:mongodb -tags:honeypot",
+   "notes": "Device tags are the five prefixes vendor:, product:, software:, firmware: and model: (tag:vendor:avm, tag:product:fritzbox). They come from approved device-identification rules and stop matching within 15 minutes of a rule being suspended.",
+   "group": "tags",
+   "plans": "every plan"
+  }
+ ],
+ "syntax": [
+  {
+   "section": "operators",
+   "syntax": "a b",
+   "meaning": "Terms next to each other are ANDed.",
+   "example": "protocol:ssh country:BR"
+  },
+  {
+   "section": "operators",
+   "syntax": "AND, &&",
+   "meaning": "Both sides must match. Keywords are case-insensitive: and, And and AND are the same.",
+   "example": "port:443 and country:DE"
+  },
+  {
+   "section": "operators",
+   "syntax": "OR, ||",
+   "meaning": "Either side matches. OR binds loosest, so a OR b c means a OR (b AND c).",
+   "example": "port:8080 OR port:8443"
+  },
+  {
+   "section": "operators",
+   "syntax": "NOT x, -x, !x",
+   "meaning": "Excludes the matches of x. Works on any field and any text term; ! needs a field or a quoted phrase after it.",
+   "example": "protocol:http -tags:honeypot"
+  },
+  {
+   "section": "operators",
+   "syntax": "( )",
+   "meaning": "Groups terms to control precedence. Nesting is capped at 64 levels.",
+   "example": "(port:80 OR port:443) AND tls:true"
+  },
+  {
+   "section": "operators",
+   "syntax": "field:(a OR b)",
+   "meaning": "One field, several values. A term inside that names its own field keeps it. -field:(a OR b) excludes all of them.",
+   "example": "protocol:(mysql OR postgres OR redis)"
+  },
+  {
+   "section": "operators",
+   "syntax": "field:a,b",
+   "meaning": "The same, shorter, for ip, port, protocol, country and asn.",
+   "example": "port:8080,8443 country:BR,AR"
+  },
+  {
+   "section": "operators",
+   "syntax": "field:*",
+   "meaning": "The field is present: the service states a title, a product, a certificate, any tag.",
+   "example": "title:* protocol:rtsp"
+  },
+  {
+   "section": "operators",
+   "syntax": "field:\"a b\"",
+   "meaning": "Quotes keep spaces (and colons) inside one value. Escape a quote inside as \\\" and a backslash as \\\\.",
+   "example": "title:\"index of /\""
+  },
+  {
+   "section": "operators",
+   "syntax": "field=value",
+   "meaning": "Only country= is accepted. Every other field takes a colon; a term like title=admin is searched as text, and a notice above the results says so.",
+   "example": "country=BR"
+  },
+  {
+   "section": "operators",
+   "syntax": "*, *:*, empty",
+   "meaning": "Alone: match everything. The rail and the count still work.",
+   "example": "*"
+  },
+  {
+   "section": "operators",
+   "syntax": "unknown:value",
+   "meaning": "A field name the engine does not know is NOT an error: it falls back to a contains match on the title or product. A notice above the results says so and offers the corrected query.",
+   "example": "contry:BR"
+  },
+  {
+   "section": "text",
+   "syntax": "word, \"word\"",
+   "meaning": "A term with no field searches the full captured response: the printable banner and the decoded view, headers included. Bare and quoted are the same search, except for the bare forms below.",
+   "example": "\"camera\""
+  },
+  {
+   "section": "text",
+   "syntax": "\"camera\"",
+   "meaning": "The whole word camera. Not cameras, not ipcamera.",
+   "example": "\"camera\""
+  },
+  {
+   "section": "text",
+   "syntax": "\"camera*\"",
+   "meaning": "Prefix: camera, cameras, camerasystem.",
+   "example": "\"camera*\""
+  },
+  {
+   "section": "text",
+   "syntax": "\"*camera\"",
+   "meaning": "Suffix: ipcamera, webcamera.",
+   "example": "\"*camera\""
+  },
+  {
+   "section": "text",
+   "syntax": "\"*camera*\"",
+   "meaning": "Anywhere inside a word.",
+   "example": "\"*camera*\""
+  },
+  {
+   "section": "text",
+   "syntax": "\"login page\"",
+   "meaning": "Two or more words: the phrase, words adjacent and in order. With a * the words become independent *word* matches.",
+   "example": "\"login page\""
+  },
+  {
+   "section": "text",
+   "syntax": "\"camera\" AND \"login\"",
+   "meaning": "Both in the SAME response. Text terms joined by AND in one group are resolved as one index query, so this behaves as expected.",
+   "example": "\"camera\" AND \"login\""
+  },
+  {
+   "section": "text",
+   "syntax": "\"camera\" OR \"login\"",
+   "meaning": "Either. OR branches and negated terms are resolved separately, on purpose.",
+   "example": "\"camera\" OR \"login\""
+  },
+  {
+   "section": "text",
+   "syntax": "protocol:telnet \"router\"",
+   "meaning": "Mix freely with fields. One protocol: term in a plain AND query also scopes the text search to that protocol's responses, which is much faster.",
+   "example": "protocol:telnet \"router\""
+  },
+  {
+   "section": "text",
+   "syntax": "title:Login*",
+   "meaning": "In a structured text field (title, product, version, org, isp, city, region, os, redirect) the value is a contains match, and * anchors it the same way: Login* begins with, *Login ends with. The certificate fields (ssl.*) take * literally.",
+   "example": "title:Login*"
+  },
+  {
+   "section": "bare",
+   "syntax": "203.0.113.5",
+   "meaning": "An unquoted address is an address filter, never a text search. On the search page a single address opens the host page directly.",
+   "example": "203.0.113.5"
+  },
+  {
+   "section": "bare",
+   "syntax": "203.0.113.5:8080",
+   "meaning": "That address on that port. A domain works too: example.com:8443.",
+   "example": "203.0.113.5:8080"
+  },
+  {
+   "section": "bare",
+   "syntax": "203.0.113.0/24",
+   "meaning": "An unquoted block is a range filter. IPv6 works the same: 2001:db8::/32. Combine with anything.",
+   "example": "203.0.113.0/24 port:22"
+  },
+  {
+   "section": "bare",
+   "syntax": "203.0.113.*",
+   "meaning": "Every address with that beginning. A range works too: 203.0.113.1-203.0.113.9.",
+   "example": "203.0.113.* port:22"
+  },
+  {
+   "section": "bare",
+   "syntax": "https://example.com/login",
+   "meaning": "A pasted URL means its host, and its port if one is written. The path is not searched: FlowIQ stores what a service returned, not what was asked of it.",
+   "example": "https://bayer.de/"
+  },
+  {
+   "section": "bare",
+   "syntax": "AS13335",
+   "meaning": "The network with that number, the same as asn:13335.",
+   "example": "AS13335 port:22"
+  },
+  {
+   "section": "bare",
+   "syntax": "*.example.com",
+   "meaning": "Every name under example.com, the same as domain:example.com.",
+   "example": "*.bayer.de"
+  },
+  {
+   "section": "bare",
+   "syntax": "\"203.0.113.5\"",
+   "meaning": "Quoted: a text search for responses that mention the address.",
+   "example": "\"203.0.113.5\""
+  },
+  {
+   "section": "bare",
+   "syntax": "example.com",
+   "meaning": "An unquoted word that looks like a domain searches BOTH planes: responses mentioning it, OR hosts the name resolves to (as domain: does).",
+   "example": "bayer.de"
+  },
+  {
+   "section": "bare",
+   "syntax": "\"example.com\"",
+   "meaning": "Quoted: the text search only.",
+   "example": "\"bayer.de\""
+  },
+  {
+   "section": "bare",
+   "syntax": "A where B",
+   "meaning": "Same-host cross-matching: the services matching A whose IP also has a service matching B. Everything after where is B. One where per query; a quoted \"where\" is an ordinary text term.",
+   "example": "protocol:ssh and country:BR where protocol:winbox"
+  }
+ ],
+ "examples": [
+  {
+   "query": "protocol:ssh and country:BR where protocol:winbox",
+   "what": "Brazilian SSH services on hosts that also expose MikroTik Winbox — SSH on routers, found through a second service on the same IP."
+  },
+  {
+   "query": "protocol:ssh and country:BR where \"routeros\"",
+   "what": "The same, but the second service is identified by text: any response on the host that contains the word routeros."
+  },
+  {
+   "query": "protocol:telnet and country:BR where \"tplink\"",
+   "what": "Telnet on Brazilian hosts where some service mentions tplink."
+  },
+  {
+   "query": "protocol:rdp,rdp-ntlm country:BR",
+   "what": "Every RDP service geolocated to Brazil. Most RDP is stored as rdp-ntlm, so ask for both."
+  },
+  {
+   "query": "protocol:mongodb -tags:honeypot",
+   "what": "MongoDB instances, with the honeypot-tagged ones removed."
+  },
+  {
+   "query": "title:\"Hikvision\" country:DE",
+   "what": "Web interfaces whose title contains Hikvision, in Germany."
+  },
+  {
+   "query": "port:443 ssl.issuer:\"Let's Encrypt\" asn_type:hosting",
+   "what": "HTTPS on hosting networks with a Let's Encrypt certificate."
+  },
+  {
+   "query": "203.0.113.0/24 port:22",
+   "what": "SSH inside one block."
+  },
+  {
+   "query": "\"camera*\" protocol:http last_seen:7d",
+   "what": "HTTP responses containing a word starting with camera, seen in the last week."
+  },
+  {
+   "query": "domain:bayer.de",
+   "what": "Every service on the addresses that bayer.de and its subdomains resolve to."
+  },
+  {
+   "query": "asn:cloudflare port:8443",
+   "what": "Port 8443 on any network whose org or ISP name contains cloudflare."
+  },
+  {
+   "query": "tag:vendor:avm protocol:http",
+   "what": "Devices identified as AVM by an approved rule, web interface only."
+  }
+ ],
+ "protocols": [
+  {
+   "what": "Web",
+   "names": [
+    "http",
+    "https",
+    "http2",
+    "tls",
+    "quic"
+   ]
+  },
+  {
+   "what": "Remote access",
+   "names": [
+    "ssh",
+    "telnet",
+    "rdp",
+    "rdp-ntlm",
+    "vnc",
+    "winbox",
+    "routeros-api",
+    "btest",
+    "x11",
+    "vmware-authd"
+   ]
+  },
+  {
+   "what": "Databases",
+   "names": [
+    "mysql",
+    "mysqlx",
+    "postgres",
+    "mssql",
+    "mongodb",
+    "redis",
+    "memcached",
+    "ldap",
+    "zookeeper"
+   ]
+  },
+  {
+   "what": "Mail",
+   "names": [
+    "smtp",
+    "imap",
+    "pop3",
+    "managesieve"
+   ]
+  },
+  {
+   "what": "Files",
+   "names": [
+    "ftp",
+    "smb",
+    "netbios",
+    "rsync",
+    "svn"
+   ]
+  },
+  {
+   "what": "Cameras and recorders",
+   "names": [
+    "hikvision",
+    "dahua",
+    "dvrip",
+    "tvt-dvr",
+    "rtsp"
+   ]
+  },
+  {
+   "what": "VPN and proxy",
+   "names": [
+    "ike",
+    "openvpn",
+    "l2tp",
+    "pptp",
+    "socks5",
+    "socks4"
+   ]
+  },
+  {
+   "what": "Voice, chat and messaging",
+   "names": [
+    "sip",
+    "xmpp",
+    "irc",
+    "mqtt",
+    "amqp",
+    "activemq"
+   ]
+  },
+  {
+   "what": "Names, time and network",
+   "names": [
+    "dns",
+    "mdns",
+    "ntp",
+    "snmp",
+    "bgp",
+    "ssdp",
+    "coap",
+    "stun",
+    "rpcbind",
+    "msrpc"
+   ]
+  },
+  {
+   "what": "Industrial",
+   "names": [
+    "modbus",
+    "cotp"
+   ]
+  },
+  {
+   "what": "Java and middleware",
+   "names": [
+    "jdwp",
+    "weblogic-t3",
+    "ormi",
+    "java-serial"
+   ]
+  },
+  {
+   "what": "Games and media",
+   "names": [
+    "minecraft",
+    "fivem",
+    "srcds",
+    "teamspeak3",
+    "plex",
+    "airplay"
+   ]
+  }
+ ],
+ "recipes": [
+  {
+   "group": "Your own network",
+   "goal": "Everything on a block",
+   "query": "203.0.113.0/24"
+  },
+  {
+   "group": "Your own network",
+   "goal": "Everything one operator announces",
+   "query": "AS13335"
+  },
+  {
+   "group": "Your own network",
+   "goal": "What was first seen this week",
+   "query": "203.0.113.0/24 first_seen:7d"
+  },
+  {
+   "group": "Your own network",
+   "goal": "Remote access that should not be public",
+   "query": "203.0.113.0/24 protocol:(rdp OR rdp-ntlm OR vnc OR telnet OR winbox)"
+  },
+  {
+   "group": "Your own network",
+   "goal": "Databases reachable from the internet",
+   "query": "203.0.113.0/24 protocol:(mysql OR postgres OR mssql OR mongodb OR redis)"
+  },
+  {
+   "group": "A domain",
+   "goal": "Services on the hosts behind a domain and its subdomains",
+   "query": "domain:bayer.de"
+  },
+  {
+   "group": "A domain",
+   "goal": "Subdomains named in certificates, at any depth",
+   "query": "ssl.san:.bayer.de"
+  },
+  {
+   "group": "A domain",
+   "goal": "The same under a two-part suffix",
+   "query": "ssl.san:.uol.com.br"
+  },
+  {
+   "group": "A domain",
+   "goal": "Certificates that mention it anywhere",
+   "query": "ssl:bayer.de"
+  },
+  {
+   "group": "A domain",
+   "goal": "Pages that mention it",
+   "query": "\"bayer.de\""
+  },
+  {
+   "group": "Software",
+   "goal": "One product, one major version",
+   "query": "product:OpenSSH version:8*"
+  },
+  {
+   "group": "Software",
+   "goal": "A web server and its exact version",
+   "query": "product:nginx version:1.18.0"
+  },
+  {
+   "group": "Software",
+   "goal": "By page title",
+   "query": "title:\"Openfire Admin Console\""
+  },
+  {
+   "group": "Software",
+   "goal": "By a response header",
+   "query": "http_headers:\"X-Powered-By: PHP\""
+  },
+  {
+   "group": "Software",
+   "goal": "By favicon",
+   "query": "favicon_hash:116323821"
+  },
+  {
+   "group": "Software",
+   "goal": "By operating system",
+   "query": "os:Ubuntu protocol:ssh"
+  },
+  {
+   "group": "Certificates",
+   "goal": "Expired",
+   "query": "ssl.expired:true"
+  },
+  {
+   "group": "Certificates",
+   "goal": "Still valid, expiring before a date",
+   "query": "ssl.expires:[now TO 2026-12-31]"
+  },
+  {
+   "group": "Certificates",
+   "goal": "Self-signed",
+   "query": "tags:self-signed protocol:https"
+  },
+  {
+   "group": "Certificates",
+   "goal": "By issuer",
+   "query": "ssl.issuer:\"Let's Encrypt\""
+  },
+  {
+   "group": "Narrow it down",
+   "goal": "Remove honeypots",
+   "query": "protocol:ssh -tags:honeypot"
+  },
+  {
+   "group": "Narrow it down",
+   "goal": "Only home and mobile networks",
+   "query": "protocol:http asn_type:residential"
+  },
+  {
+   "group": "Narrow it down",
+   "goal": "Not seen for a month",
+   "query": "protocol:ftp last_seen:<now-30d"
+  },
+  {
+   "group": "Narrow it down",
+   "goal": "On a host that also runs something else",
+   "query": "protocol:ssh where protocol:winbox"
+  }
+ ],
+ "other_tools": [
+  {
+   "other": "hostname:example.com  ·  dns.names  ·  domain=\"example.com\"",
+   "here": "domain:example.com",
+   "note": "Addresses the name and its subdomains resolve to."
+  },
+  {
+   "other": "net:198.51.100.0/24  ·  ip=\"198.51.100.0/24\"",
+   "here": "198.51.100.0/24",
+   "note": "The prefix net: works too."
+  },
+  {
+   "other": "asn:AS13335  ·  autonomous_system.asn",
+   "here": "asn:13335"
+  },
+  {
+   "other": "http.title:  ·  title=\"\"",
+   "here": "title:login",
+   "note": "http.title: is accepted as typed."
+  },
+  {
+   "other": "http.html:  ·  body=\"\"",
+   "here": "html:\"powered by\"",
+   "note": "http.html: is accepted as typed."
+  },
+  {
+   "other": "header=\"\"",
+   "here": "http_headers:\"Server: nginx\""
+  },
+  {
+   "other": "http.favicon.hash:",
+   "here": "favicon_hash:116323821",
+   "note": "The same number; http.favicon.hash: is accepted as typed."
+  },
+  {
+   "other": "ssl.cert.subject.cn:  ·  cert.subject.cn=\"\"",
+   "here": "ssl.cn:example.com"
+  },
+  {
+   "other": "ssl:\"text\"  ·  cert=\"\"",
+   "here": "ssl:example.com",
+   "note": "Subject, issuer and alternative names together."
+  },
+  {
+   "other": "product:  ·  app:  ·  version:  ·  ver:",
+   "here": "product:nginx version:1.18",
+   "note": "app: and ver: are accepted as typed."
+  },
+  {
+   "other": "service:  ·  services.service_name",
+   "here": "protocol:ssh",
+   "note": "service: is accepted as typed."
+  },
+  {
+   "other": "os:  ·  country:  ·  city:  ·  org:  ·  isp:  ·  port:",
+   "here": "os:Ubuntu country:DE",
+   "note": "The same names."
+  },
+  {
+   "other": "has_ssl:true",
+   "here": "tls:true"
+  },
+  {
+   "other": "http.status:200",
+   "here": "\"HTTP/1.1 200\"",
+   "note": "The status is not a field; search the status line as text."
+  },
+  {
+   "other": "vuln:  ·  cve",
+   "here": "",
+   "note": "FlowIQ does not claim that a host is vulnerable. Search the software and its version."
+  },
+  {
+   "other": "after:  ·  before:",
+   "here": "last_seen:>2026-11-01",
+   "note": "And last_seen:<2026-11-01."
+  }
+ ]
+}
